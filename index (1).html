@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Seminar Teknologi Cloud - Pendaftaran</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,sans-serif;background:#f4f6fb;color:#1f2937}
+nav{display:flex;flex-wrap:wrap;gap:8px;padding:14px 20px;background:#1e3a8a}
+nav button{background:none;border:0;color:#fff;cursor:pointer;font-size:1rem}
+main{max-width:760px;margin:24px auto;padding:0 16px}
+section{display:none}section.aktif{display:block}
+.kartu{background:#fff;padding:20px;border-radius:10px;box-shadow:0 2px 8px #0001;margin-bottom:16px}
+label{display:block;margin-bottom:12px}
+input,select{display:block;width:100%;padding:10px;margin-top:4px;border:1px solid #cbd5e1;border-radius:6px}
+.tombol{background:#2563eb;color:#fff;border:0;border-radius:6px;padding:11px 20px;cursor:pointer}
+.galat{color:#b91c1c}
+.gulir{overflow-x:auto}
+table{border-collapse:collapse;width:100%}
+th,td{border:1px solid #e5e7eb;padding:8px;text-align:left;white-space:nowrap}
+</style>
+</head>
+<body>
+<nav>
+<button data-ke="beranda">Beranda</button>
+<button data-ke="daftar">Daftar</button>
+<button data-ke="cek">Cek Status</button>
+<button data-ke="data">Data Peserta</button>
+</nav>
+<main>
+<section id="beranda" class="aktif">
+  <div class="kartu">
+    <h1>Seminar Teknologi Cloud</h1>
+    <p>Belajar membangun aplikasi web yang tetap hidup saat pengunjung melonjak.</p>
+    <p>Jumlah pendaftar: <b id="total">0</b></p>
+    <p id="kuota"></p>
+    <button class="tombol" data-ke="daftar">Daftar Sekarang</button>
+  </div>
+</section>
+
+<section id="daftar">
+  <form id="form" class="kartu">
+    <h2>Formulir Pendaftaran</h2>
+    <p class="galat" id="pesan"></p>
+    <label>Nama lengkap<input name="nama" required maxlength="100" pattern=".*\S.*"></label>
+    <label>Email<input name="email" type="email" required maxlength="100"></label>
+    <label>Nomor HP<input name="hp" type="tel" required pattern="\+?[0-9]{9,14}" title="9-14 angka"></label>
+    <label>Asal instansi/kampus<input name="instansi" required maxlength="100" pattern=".*\S.*"></label>
+    <label>Sesi<select name="sesi"><option>Sesi Pagi</option><option>Sesi Siang</option></select></label>
+    <button class="tombol">Kirim Pendaftaran</button>
+  </form>
+</section>
+
+<section id="cek">
+  <form id="formCek" class="kartu">
+    <h2>Cek Status</h2>
+    <label>Kode pendaftaran<input name="kode" required></label>
+    <button class="tombol">Cek</button>
+  </form>
+  <div class="kartu" id="hasil" hidden></div>
+</section>
+
+<section id="data">
+  <div class="kartu">
+    <h2>Data Peserta</h2>
+    <p><button class="tombol" id="unduh">Unduh CSV</button></p>
+    <label>Cari nama, email, atau kode<input id="cari" type="search"></label>
+    <div class="gulir"><table id="tabel"></table></div>
+  </div>
+</section>
+</main>
+<script>
+const KUNCI = "peserta";
+const KOLOM = ["kode", "nama", "email", "hp", "instansi", "sesi"];
+const $ = id => document.getElementById(id);
+const KUOTA = 50;  // per sesi
+const isiSesi = s => peserta.filter(p => p.sesi === s).length;
+let peserta = [];
+try { peserta = JSON.parse(localStorage.getItem(KUNCI)) || []; } catch (e) {}
+
+function simpan() {
+  try { localStorage.setItem(KUNCI, JSON.stringify(peserta)); } catch (e) {}
+}
+
+function buka(nama) {
+  document.querySelectorAll("section").forEach(s => s.classList.toggle("aktif", s.id === nama));
+  $("total").textContent = peserta.length;
+  $("kuota").textContent = ["Sesi Pagi", "Sesi Siang"]
+    .map(s => `${s}: sisa ${Math.max(0, KUOTA - isiSesi(s))} kursi`).join(" | ");
+  if (nama === "data") gambarTabel();
+}
+
+function gambarTabel() {
+  $("tabel").replaceChildren();
+  const kata = $("cari").value.trim().toLowerCase();
+  const cocok = peserta.filter(p =>
+    [p.nama, p.email, p.kode].some(t => t.toLowerCase().includes(kata)));
+  [null, ...cocok].forEach(p => {
+    const baris = $("tabel").insertRow();
+    (p ? KOLOM.map(k => p[k]) : [...KOLOM, "aksi"]).forEach(teks => {
+      const sel = document.createElement(p ? "td" : "th");
+      sel.textContent = teks;  // aman dari sisipan HTML
+      baris.append(sel);
+    });
+    if (!p) return;
+    const hapus = document.createElement("button");
+    hapus.textContent = "Hapus";
+    hapus.onclick = () => {
+      if (!confirm(`Hapus ${p.nama}?`)) return;
+      peserta = peserta.filter(x => x !== p);
+      simpan();
+      buka("data");
+    };
+    baris.insertCell().append(hapus);
+  });
+}
+
+function tampilkan(p) {
+  $("hasil").hidden = false;
+  $("hasil").style.whiteSpace = "pre-line";
+  $("hasil").textContent = p
+    ? `Pendaftaran terdaftar\nKode: ${p.kode}\nNama: ${p.nama}\nInstansi: ${p.instansi}\n${p.sesi}`
+    : "Kode tidak ditemukan.";
+}
+
+document.querySelectorAll("[data-ke]").forEach(b => b.onclick = () => buka(b.dataset.ke));
+
+$("form").onsubmit = ev => {
+  ev.preventDefault();
+  const p = Object.fromEntries(new FormData(ev.target));
+  for (const k in p) p[k] = p[k].trim();
+  p.email = p.email.toLowerCase();
+  if (peserta.some(x => x.email === p.email)) {
+    $("pesan").textContent = "Email ini sudah terdaftar.";
+    return;
+  }
+  if (isiSesi(p.sesi) >= KUOTA) {
+    $("pesan").textContent = "Kuota sesi ini sudah penuh.";
+    return;
+  }
+  p.kode = "REG-" + Math.random().toString(36).slice(2, 8).toUpperCase();
+  peserta.push(p);
+  simpan();
+  ev.target.reset();
+  $("pesan").textContent = "";
+  buka("cek");
+  tampilkan(p);
+};
+
+$("formCek").onsubmit = ev => {
+  ev.preventDefault();
+  const kode = ev.target.kode.value.trim().toUpperCase();
+  tampilkan(peserta.find(p => p.kode === kode));
+};
+
+$("cari").oninput = gambarTabel;
+
+$("unduh").onclick = () => {
+  const aman = t => '"' + (/^[=+\-@]/.test(t) ? "'" + t : t).replace(/"/g, '""') + '"';
+  const csv = [KOLOM, ...peserta.map(p => KOLOM.map(k => p[k]))]
+    .map(b => b.map(aman).join(",")).join("\n");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([csv], {type: "text/csv"}));
+  a.download = "peserta.csv";
+  a.click();
+  URL.revokeObjectURL(a.href);
+};
+
+buka("beranda");
+</script>
+</body>
+</html>
